@@ -1,22 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, Clock, PlayCircle, ShieldCheck, Lock, ArrowDownUp, LogOut, LayoutDashboard, Crown, Loader2 } from 'lucide-react';
-import { ExamPaper, UserResponse, Section, Question, RazorpayPaymentHandlerResponse, QuestionType } from './types';
-import StudentExamInterface from './components/StudentExamInterface';
-import AdminPanel from './components/AdminPanel';
-import InstructionScreen from './components/InstructionScreen';
-import LoginScreen from './components/LoginScreen';
-import ResultScreen from './components/ResultScreen';
-import HomePage from './components/HomePage';
-import PricingPage from './components/PricingPage';
-import ProfileDashboard from './components/ProfileDashboard';
+import { Outlet, useNavigate } from 'react-router-dom';
+import { LogOut, LayoutDashboard, Crown } from 'lucide-react';
+import { ExamPaper, UserResponse, QuestionType } from './types';
 import CrinspireLogo from './components/CrinspireLogo';
 import { supabase } from './supabaseClient';
 
-// Replace this with your actual Razorpay Key ID
-const RAZORPAY_KEY_ID = 'rzp_test_YourKeyIdHere'; 
+const RAZORPAY_KEY_ID = 'rzp_test_YourKeyIdHere';
 
-type AppView = 'HOMEPAGE' | 'PRICING' | 'DASHBOARD' | 'ADMIN' | 'INSTRUCTIONS' | 'EXAM' | 'LOGIN' | 'RESULT';
-type SortOrder = 'NEWEST' | 'OLDEST';
 type SubscriptionTier = 'FREE' | 'PRO_MONTHLY' | 'PRO_SAVER';
 
 interface StudentDetails {
@@ -28,22 +18,19 @@ interface StudentDetails {
 }
 
 const App: React.FC = () => {
-  const [view, setView] = useState<AppView>('HOMEPAGE');
+  const navigate = useNavigate();
+  
   const [exams, setExams] = useState<ExamPaper[]>([]);
   const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
   const [loadingExams, setLoadingExams] = useState(true);
   
-  // User Session State
-  const [studentDetails, setStudentDetails] = useState<StudentDetails>({ name: 'Guest', email: 'guest@example.com' });
+  const [studentDetails, setStudentDetails] = useState<StudentDetails>({ 
+    name: 'Guest', 
+    email: 'guest@example.com' 
+  });
   const [subscription, setSubscription] = useState<SubscriptionTier>('FREE');
   const [isAuthenticatedInstructor, setIsAuthenticatedInstructor] = useState(false);
   const [isAuthenticatedStudent, setIsAuthenticatedStudent] = useState(false);
-
-  // Filter & Sort State
-  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [sortOrder, setSortOrder] = useState<SortOrder>('NEWEST');
-  
-  // State for results
   const [sessionResponses, setSessionResponses] = useState<UserResponse>({});
 
   // --- Supabase Data Fetching ---
@@ -58,7 +45,6 @@ const App: React.FC = () => {
       if (session?.user) {
           const userEmail = session.user.email || '';
 
-          // 1. Check if user is an Admin (Whitelist)
           const { data: whitelistData } = await supabase
               .from('admin_whitelist')
               .select('email')
@@ -69,10 +55,9 @@ const App: React.FC = () => {
           
           if (isAdmin) {
               setIsAuthenticatedInstructor(true);
-              setSubscription('PRO_SAVER'); // Admins get automatic Premium
+              setSubscription('PRO_SAVER');
           }
 
-          // 2. Fetch Profile for Premium Status (if not admin)
           const { data: profile } = await supabase
               .from('profiles')
               .select('is_premium, full_name, age, subscription_start_date, subscription_expiry_date')
@@ -87,7 +72,6 @@ const App: React.FC = () => {
               subscriptionEnd: profile?.subscription_expiry_date
           });
           
-          // If not admin, check DB for premium status
           if (!isAdmin && profile?.is_premium) {
               setSubscription('PRO_SAVER'); 
           }
@@ -99,7 +83,6 @@ const App: React.FC = () => {
   const fetchExams = async () => {
     setLoadingExams(true);
     try {
-        // 1. Fetch Papers
         const { data: papers, error: papersError } = await supabase
             .from('papers')
             .select('*')
@@ -114,19 +97,16 @@ const App: React.FC = () => {
              return;
         }
 
-        // 2. Fetch All Questions
         const { data: questions, error: questionsError } = await supabase
             .from('questions')
             .select('*');
 
         if (questionsError) throw questionsError;
 
-        // 3. Reconstruct ExamPaper objects
         const reconstructedExams: ExamPaper[] = paperList.map((p: any) => {
             const paperQuestions = questions?.filter((q: any) => q.paper_id === p.id) || [];
             
-            // Group by section
-            const sectionsMap: {[key: string]: Question[]} = {};
+            const sectionsMap: {[key: string]: any[]} = {};
             
             paperQuestions.forEach((q: any) => {
                 const secName = q.section_name || 'General';
@@ -144,7 +124,7 @@ const App: React.FC = () => {
                 });
             });
 
-            const sections: Section[] = Object.keys(sectionsMap).map((secName, idx) => ({
+            const sections: any[] = Object.keys(sectionsMap).map((secName, idx) => ({
                 id: `sec-${p.id}-${idx}`,
                 name: secName,
                 questions: sectionsMap[secName]
@@ -170,10 +150,8 @@ const App: React.FC = () => {
     }
   };
 
-  // ✅ DELETE FUNCTION
   const handleDeleteExam = async (examId: string) => {
     try {
-        // 1. Delete attempts related to this paper
         const { error: attemptsError } = await supabase
             .from('user_attempts')
             .delete()
@@ -181,10 +159,8 @@ const App: React.FC = () => {
         
         if (attemptsError) {
              console.warn("Could not delete associated attempts:", attemptsError);
-             // We proceed, as they might cascade or not exist
         }
 
-        // 2. Delete questions related to this paper
         const { error: questionsError } = await supabase
             .from('questions')
             .delete()
@@ -192,7 +168,6 @@ const App: React.FC = () => {
         
         if (questionsError) throw questionsError;
 
-        // 3. Delete the paper itself
         const { error: paperError } = await supabase
             .from('papers')
             .delete()
@@ -200,7 +175,6 @@ const App: React.FC = () => {
         
         if (paperError) throw paperError;
 
-        // Update local state - remove deleted exam
         setExams(prev => prev.filter(exam => exam.id !== examId));
         if (selectedExamId === examId) setSelectedExamId(null);
         
@@ -211,7 +185,6 @@ const App: React.FC = () => {
     }
   };
 
-  // Helper: Convert Base64 to Blob
   const base64ToBlob = async (url: string): Promise<Blob> => {
     try {
         const res = await fetch(url);
@@ -226,14 +199,11 @@ const App: React.FC = () => {
     try {
         console.log("Saving exam...", savedExam);
 
-        // Check for session first
         const { data: { session } } = await supabase.auth.getSession();
         if (!session) {
             throw new Error("You are not logged in. Please log in again.");
         }
 
-        // 1. Prepare Paper Payload
-        // Check if ID is a valid UUID (usually 36 chars) or if we should treat it as new
         const isNewExam = !savedExam.id || savedExam.id.toString().startsWith('temp') || savedExam.id.length < 20;
 
         const paperPayload: any = {
@@ -262,7 +232,6 @@ const App: React.FC = () => {
         const paperId = paperData.id;
         console.log("Paper saved with ID:", paperId);
 
-        // 2. Delete existing questions for this paper (simplest update strategy)
         const { error: deleteError } = await supabase
             .from('questions')
             .delete()
@@ -270,14 +239,12 @@ const App: React.FC = () => {
             
         if (deleteError) throw deleteError;
 
-        // 3. Prepare Bulk Insert Data
         const questionsToInsert = [];
 
         for (const section of savedExam.sections) {
             for (const q of section.questions) {
                 let finalImageUrl = q.imageUrl;
 
-                // Upload Image if it's base64 (newly added)
                 if (q.imageUrl && q.imageUrl.startsWith('data:')) {
                     try {
                         const blob = await base64ToBlob(q.imageUrl);
@@ -312,7 +279,6 @@ const App: React.FC = () => {
             }
         }
         
-        // 4. Perform Bulk Insert
         if (questionsToInsert.length > 0) {
             console.log("Inserting questions...", questionsToInsert.length);
             const { error: insertError } = await supabase.from('questions').insert(questionsToInsert);
@@ -351,25 +317,20 @@ const App: React.FC = () => {
   const handleStudentLogin = (details: {name: string, email: string, age?: string}) => {
       setStudentDetails(prev => ({ ...prev, ...details }));
       setIsAuthenticatedStudent(true);
-      checkUserSession(); // Sync premium status
-      setView('DASHBOARD');
-  };
-
-  const handleBackToHome = () => {
-      setView('HOMEPAGE');
+      checkUserSession();
+      navigate('/dashboard');
   };
 
   const handleInstructorLogin = () => {
       setIsAuthenticatedInstructor(true);
-      setView('ADMIN');
+      navigate('/admin');
   };
 
   const startExamFlow = (examId: string) => {
     setSelectedExamId(examId);
-    setView('INSTRUCTIONS');
+    navigate(`/instructions/${examId}`);
   };
 
-  // Callback to update local state immediately after profile change
   const handleProfileUpdate = (newName: string) => {
       setStudentDetails(prev => ({
           ...prev,
@@ -422,12 +383,10 @@ const App: React.FC = () => {
   const handleExamSubmit = async (responses: UserResponse, timeSpent: number) => {
     setSessionResponses(responses);
     
-    // Ensure selectedExam is valid
     const selectedExam = exams.find(e => e.id === selectedExamId);
     if (!selectedExam) {
         console.error("No exam selected during submission");
-        // Force transition to result or dashboard if exam is missing
-        setView('DASHBOARD');
+        navigate('/dashboard');
         return;
     }
 
@@ -440,7 +399,7 @@ const App: React.FC = () => {
             console.log("Saving attempt to Supabase...");
             const { error: insertError } = await supabase.from('user_attempts').insert([{
                 user_id: session.user.id,
-                paper_id: selectedExam.id, // Use explicitly selected ID
+                paper_id: selectedExam.id,
                 responses: responses,
                 time_spent: safeTimeSpent,
                 score: scoreData.score,
@@ -450,8 +409,6 @@ const App: React.FC = () => {
 
             if (insertError) {
                 console.error("Supabase insert error:", insertError);
-                // We do NOT block showing the result screen on a DB error
-                // alert("Note: Results could not be saved to history due to a network error.");
             } else {
                 console.log("Attempt saved successfully.");
             }
@@ -459,8 +416,7 @@ const App: React.FC = () => {
     } catch (error) {
         console.error("Critical error during exam submission:", error);
     } finally {
-        // ALWAYS transition to result screen so the user doesn't feel the app is broken
-        setView('RESULT');
+        navigate('/result');
     }
   };
 
@@ -469,7 +425,7 @@ const App: React.FC = () => {
       
       if (!session?.user) {
           alert("Please login to upgrade.");
-          setView('LOGIN');
+          navigate('/login');
           return;
       }
 
@@ -492,7 +448,7 @@ const App: React.FC = () => {
                   email: studentDetails.email,
               },
               theme: { color: "#1F2937" },
-              handler: async function (response: RazorpayPaymentHandlerResponse) {
+              handler: async function (response: any) {
                   const { data: verifyData, error: verifyError } = await supabase.functions.invoke('verify-payment', {
                       body: {
                           razorpay_order_id: response.razorpay_order_id,
@@ -508,7 +464,7 @@ const App: React.FC = () => {
                       setSubscription('PRO_SAVER');
                       await checkUserSession();
                       alert("Payment Successful! Premium features unlocked.");
-                      setView('DASHBOARD');
+                      navigate('/dashboard');
                   }
               }
           };
@@ -527,126 +483,69 @@ const App: React.FC = () => {
       }
   };
 
-  const selectedExam = exams.find(e => e.id === selectedExamId);
+  // --- RENDER ---
+  return (
+    <div className="min-h-screen flex flex-col bg-white">
+      {/* Navbar */}
+      <nav className="h-16 border-b border-[#E5E7EB] bg-white flex items-center justify-between px-6 lg:px-12 sticky top-0 z-50 shadow-sm">
+        <div className="flex items-center gap-3 cursor-pointer" onClick={() => navigate('/')}>
+          <CrinspireLogo style={{ width: '35px', height: '35px' }} />
+          <h1 className="text-[25px] font-bold tracking-tight text-[#1F2937]" style={{ fontFamily: 'Chokokutai' }}>Crinspire</h1>
+        </div>
 
-  // --- Views ---
+        <div className="flex items-center gap-4">
+          {isAuthenticatedStudent ? (
+            <>
+              {subscription === 'FREE' && (
+                <button onClick={() => navigate('/pricing')} className="hidden md:flex items-center gap-2 text-xs font-bold bg-[#FCD34D]/20 text-[#B45309] px-3 py-1.5 rounded-full border border-[#FCD34D]">
+                  <Crown size={14}/> Upgrade to Pro
+                </button>
+              )}
+              <button onClick={() => navigate('/dashboard')} className="text-sm font-medium text-[#1F2937] hover:text-[#8AA624] transition-colors flex items-center gap-2 px-3 py-1.5 rounded hover:bg-[#F3F4F6]">
+                <LayoutDashboard size={14} /> Dashboard
+              </button>
+              <button 
+                onClick={async () => {
+                  await supabase.auth.signOut();
+                  setIsAuthenticatedStudent(false);
+                  navigate('/login');
+                }}
+                className="text-sm font-medium text-[#EF4444] hover:text-[#B91C1C] transition-colors flex items-center gap-2 px-3 py-1.5 rounded hover:bg-[#FEE2E2]"
+              >
+                <LogOut size={14} /> Logout
+              </button>
+            </>
+          ) : (
+            <>
+              <button onClick={() => navigate('/pricing')} className="text-sm font-medium text-[#1F2937] hover:text-[#8AA624] transition-colors">Pricing</button>
+              <button onClick={() => navigate('/login')} className="text-sm font-medium text-[#1F2937] hover:text-[#8AA624] transition-colors">Login</button>
+            </>
+          )}
+        </div>
+      </nav>
 
-  if (view === 'HOMEPAGE') {
-    return (
-      <HomePage 
-        onLogin={() => setView('LOGIN')}
-        onPricing={() => setView('PRICING')}
-        onGetStarted={() => setView('LOGIN')}
-        onDashboard={() => {
-            if (isAuthenticatedStudent) {
-                setView('DASHBOARD');
-            } else {
-                setView('LOGIN');
-            }
-        }}
-      />
-    );
-  }
-
-  if (view === 'PRICING') {
-    return (
-      <PricingPage 
-        onBack={() => setView('HOMEPAGE')}
-        onSelectPlan={(plan) => handleUpgrade(plan)}
-      />
-    );
-  }
-
-  if (view === 'LOGIN') {
-      return (
-        <LoginScreen 
-            onInstructorLogin={handleInstructorLogin} 
-            onStudentLogin={handleStudentLogin}
-            onGuestAccess={handleBackToHome}
-        />
-      );
-  }
-
-  if (view === 'ADMIN') {
-    if (!isAuthenticatedInstructor) {
-        setView('LOGIN');
-        return null;
-    }
-    return (
-        <AdminPanel 
-            existingExams={exams} 
-            onSave={handleAdminSave} 
-            onDelete={handleDeleteExam} 
-            onBack={() => setView('LOGIN')} 
-        />
-    );
-  }
-
-  if (view === 'INSTRUCTIONS') {
-    if (!selectedExam) return <div>Error loading exam.</div>;
-    return (
-        <InstructionScreen 
-            onStart={() => setView('EXAM')} 
-            examName={selectedExam.title} 
-            studentName={studentDetails.name}
-            email={studentDetails.email}
-        />
-    );
-  }
-
-  if (view === 'EXAM') {
-    if (!selectedExam) return <div>Error loading exam.</div>;
-    return <StudentExamInterface exam={selectedExam} onSubmit={handleExamSubmit} />;
-  }
-
-  if (view === 'RESULT') {
-    if (!selectedExam) return <div>Error loading results.</div>;
-    return <ResultScreen exam={selectedExam} responses={sessionResponses} onHome={() => setView('DASHBOARD')} />;
-  }
-
-  // --- DASHBOARD VIEW (Authenticated) ---
-  if (view === 'DASHBOARD') {
-      return (
-          <div className="min-h-screen bg-[#F9FAFB]">
-              {/* Dashboard Navbar */}
-              <nav className="h-16 border-b border-[#E5E7EB] bg-white flex items-center justify-between px-6 lg:px-12 sticky top-0 z-50 shadow-sm">
-                {/* Logo Section */}
-                <div className="flex items-center gap-3 cursor-default">
-                    <CrinspireLogo style={{ width: '35px', height: '35px' }} />
-                    <h1 className="text-[25px] font-bold tracking-tight text-[#1F2937]" style={{ fontFamily: 'Chokokutai' }}>Crinspire</h1>
-                </div>
-                <div className="flex items-center gap-4">
-                    {subscription === 'FREE' && (
-                    <button onClick={() => setView('PRICING')} className="hidden md:flex items-center gap-2 text-xs font-bold bg-[#FCD34D]/20 text-[#B45309] px-3 py-1.5 rounded-full border border-[#FCD34D]">
-                        <Crown size={14}/> Upgrade to Pro
-                    </button>
-                    )}
-                    <button 
-                        onClick={async () => {
-                            await supabase.auth.signOut();
-                            setIsAuthenticatedStudent(false);
-                            setView('LOGIN');
-                        }}
-                        className="text-sm font-medium text-[#EF4444] hover:text-[#B91C1C] transition-colors flex items-center gap-2 px-3 py-1.5 rounded hover:bg-[#FEE2E2]"
-                    >
-                        <LogOut size={14} /> Logout
-                    </button>
-                </div>
-              </nav>
-
-              <ProfileDashboard 
-                studentDetails={studentDetails}
-                exams={exams}
-                subscription={subscription}
-                onStartExam={startExamFlow}
-                onUpgrade={() => setView('PRICING')}
-                onProfileUpdate={handleProfileUpdate}
-              />
-          </div>
-      );
-  }
-
-  return null;
+      {/* Page Content */}
+      <main className="flex-grow">
+        <Outlet context={{
+          exams,
+          subscription,
+          studentDetails,
+          isAuthenticatedStudent,
+          isAuthenticatedInstructor,
+          sessionResponses,
+          handleStudentLogin,
+          handleInstructorLogin,
+          startExamFlow,
+          handleProfileUpdate,
+          handleDeleteExam,
+          handleAdminSave,
+          handleExamSubmit,
+          handleUpgrade,
+          calculateScore
+        }} />
+      </main>
+    </div>
+  );
 };
 
 export default App;
